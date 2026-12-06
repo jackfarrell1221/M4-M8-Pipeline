@@ -1,0 +1,15 @@
+# Python / uv environments
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Generated CAD/CAE run outputs (large .step / .inp mesh files)
+runs/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+

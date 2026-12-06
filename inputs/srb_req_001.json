@@ -1,0 +1,94 @@
+{
+  "document_id": "SRB-REQ-001",
+  "revision": "B",
+  "item": "Driver-seat riser bracket set: four stamped-steel feet with projection-welded nuts, LH and RH",
+  "governing_variant": "rear_inboard_foot",
+  "assumptions": {
+    "A1": {"topic": "Vehicle", "value": "Entry-level M1 hatchback, Alto K10 / Zen class, ~3.5 m long, 2380 mm wheelbase, kerb mass <= 850 kg, 5 seats"},
+    "A3": {"topic": "Front seats", "value": "Manual fore-aft slide and recline, no height adjuster, two-rail track, four feet per seat"},
+    "A4": {"topic": "Belt layout", "value": "3-point belt; buckle bolted to inboard seat track -> rear inboard foot in belt-anchorage load path"},
+    "A5": {"topic": "Seat mass and geometry", "seat_mass_kg": 15.0, "cg_height_mm": 300.0, "foot_spacing_fore_aft_mm": 400.0, "foot_spacing_cross_car_mm": 400.0},
+    "A6": {"topic": "Seat travel", "fore_aft_travel_mm": 180.0, "step_mm": 10.0},
+    "A9": {"topic": "Volume", "vehicles_per_month": 10000, "years": 7, "feet_per_vehicle": 8},
+    "A12": {"topic": "Working load", "vertical_N_per_foot": 250.0},
+    "A13": {"topic": "Fatigue spectrum", "cycles": 100000, "vertical_N": [0.0, 500.0], "fore_aft_N": [-250.0, 250.0]},
+    "A14": {"topic": "Misuse loads", "cushion_front_down_N": 1500.0, "seat_back_top_rearward_N": 600.0},
+    "A15": {"topic": "NVH", "first_mode_min_Hz": 20.0},
+    "A16": {"topic": "H-point", "sgrp_tol_x_mm": 2.0, "sgrp_tol_z_mm": 2.0, "cushion_pitch_tol_deg": 0.5},
+    "A17": {"topic": "Design space per foot", "front_xyz_mm": [120.0, 80.0, 60.0], "rear_xyz_mm": [140.0, 90.0, 100.0]},
+    "A18": {"topic": "Fasteners", "bolt": "M10x1.25", "property_class": "10.9", "torque_Nm": 50.0, "torque_tol_Nm": 5.0},
+    "A19": {"topic": "Material", "family": "Hot-rolled HSLA (S355MC / IS 5986)", "min_yield_MPa": 355.0, "rfq_floor_yield_MPa": 220.0, "thickness_range_mm": [2.0, 3.2]},
+    "A22": {"topic": "Clearances", "harness_to_cut_edge_mm": 10.0, "track_sweep_mm": 5.0, "floor_plus_carpet_mm": 3.0, "tool_access_cyl_dia_mm": 32.0, "tool_access_cyl_len_mm": 100.0},
+    "A23": {"topic": "Mass target", "max_mass_g_per_foot": 300.0, "max_mass_kg_per_seat": 1.2},
+    "A24": {"topic": "Cost target", "max_inr_per_foot": 50.0, "tooling_amort_years": 3}
+  },
+  "material": {
+    "grade_family": "Hot-rolled HSLA S355MC / IS 5986 (>= 355 MPa)",
+    "E_MPa": 210000.0,
+    "nu": 0.3,
+    "density_kg_m3": 7850.0,
+    "min_yield_MPa": 355.0,
+    "thickness_range_mm": [2.0, 3.2],
+    "req_ids": ["SRB-MAT-001", "SRB-MAT-002", "SRB-MAT-003", "SRB-MAT-004", "SRB-MAT-008"]
+  },
+  "interfaces": {
+    "floor_bolt_clearance_hole_dia_mm": 11.0,
+    "locating_hole_4way_dia_mm": 8.0,
+    "locating_slot_2way_mm": [8.0, 10.0],
+    "weld_nut": "M10x1.25 hexagon projection weld nut (IS 8856 / JIS B 1196 / DIN 929, matched to class 10.9)",
+    "datums": {
+      "A": "Track-mounting face (flatness <= 0.3 mm; coplanarity across 4 feet <= 1.0 mm)",
+      "B": "Locating hole (4-way, 8 mm)",
+      "C": "Locating slot (2-way, 8x10 mm)"
+    },
+    "tolerances": {
+      "track_face_flatness_mm": 0.3,
+      "track_faces_coplanarity_mm": 1.0,
+      "weld_nut_perp_deg": 1.0,
+      "hole_position_dia_mm": 0.5,
+      "general_iso": "ISO 2768-mK"
+    }
+  },
+  "dfm_rules": {
+    "min_inside_bend_radius_factor_t": 1.0,
+    "min_hole_to_edge_factor_t": 2.0,
+    "min_hole_to_bend_line_rule": "2.5*t + R",
+    "min_flange_length_factor_t": 4.0,
+    "min_bend_relief_rule": "t + R",
+    "min_hole_diameter_factor_t": 1.0,
+    "prototype_bend_tol_deg": 1.0
+  },
+  "keep_out_zones": [
+    {"id": "KOZ-01", "name": "Floor pan & ribs/carpet", "clearance_mm": 3.0, "note": "Plus full carpet and pad outside mounting pads"},
+    {"id": "KOZ-02", "name": "Secondary trims", "clearance_mm": 6.0},
+    {"id": "KOZ-03", "name": "Seat-track sweep (180 mm)", "clearance_mm": 5.0},
+    {"id": "KOZ-04", "name": "Rear-passenger foot space", "note": "Outward edges flanged, hemmed or radiused; burr <= 0.1t; corner R >= 0.5 mm"},
+    {"id": "KOZ-05", "name": "Under-seat harness", "clearance_mm": 10.0, "note": "From cut edges"},
+    {"id": "KOZ-06", "name": "Buckle-stalk sweep", "note": "Free sweep over full travel & rotation"},
+    {"id": "KOZ-07", "name": "Tool access", "cylinder_dia_mm": 32.0, "cylinder_len_mm": 100.0},
+    {"id": "KOZ-08", "name": "Bolt tails below floor", "clearance_mm": 10.0, "max_protrusion_threads": 3},
+    {"id": "KOZ-09", "name": "Process access (weld electrodes, press tooling, e-coat drain)"},
+    {"id": "KOZ-10", "name": "Other under-seat items"}
+  ],
+  "load_cases": [
+    {"id": "LC1", "name": "Frontal seat pulse (IS 15546)", "accel_g": 20.0, "duration_ms": 30.0, "direction": "forward", "seat_cg_force_N": 2943.0, "rear_foot_uplift_N": 1104.0, "foot_shear_N": 736.0, "perm_disp_limit_mm": 5.0, "analysis_type": "nonlinear_static", "req_ids": ["SRB-REG-001", "SRB-SAF-001", "SRB-SAF-002", "SRB-SAF-008", "SRB-SAF-009"]},
+    {"id": "LC2", "name": "Rear seat pulse (IS 15546)", "accel_g": 20.0, "duration_ms": 30.0, "direction": "rearward", "seat_cg_force_N": 2943.0, "analysis_type": "nonlinear_static", "req_ids": ["SRB-REG-001", "SRB-SAF-001", "SRB-SAF-002", "SRB-SAF-008"]},
+    {"id": "LC3", "name": "Seat-back moment (IS 15546 cl. 5.2)", "moment_Nm": 530.0, "direction": "rearward_about_R_point", "analysis_type": "linear_static", "req_ids": ["SRB-SAF-001", "SRB-SAF-002"]},
+    {"id": "LC4", "name": "Belt anchorage (IS 15139 Amd. 2)", "torso_N": 13500.0, "lap_N": 13500.0, "rear_inboard_foot_est_N": 13000.0, "direction": "forward_and_upward_along_belt_line", "analysis_type": "nonlinear_static", "req_ids": ["SRB-REG-002", "SRB-SAF-001", "SRB-SAF-002", "SRB-SAF-003", "SRB-SAF-005", "SRB-SAF-007"]},
+    {"id": "LC7", "name": "RFQ dynamic envelope (zero fracture)", "accel_g_range": [20.0, 30.0], "analysis_type": "nonlinear_static", "req_ids": ["SRB-SAF-002", "SRB-SAF-006"]},
+    {"id": "PER_WORK", "name": "Working load", "vertical_N_per_foot": 250.0, "residual_set_max_mm": 0.1, "analysis_type": "linear_static", "req_ids": ["SRB-PER-001"]},
+    {"id": "PER_MISUSE", "name": "Misuse loads", "cushion_front_down_N": 1500.0, "seat_back_top_rearward_N": 600.0, "residual_set_max_mm": 1.0, "analysis_type": "linear_static", "req_ids": ["SRB-PER-004"]},
+    {"id": "PER_STIFF", "name": "Static stiffness", "min_vertical_kN_mm": 5.0, "min_fore_aft_kN_mm": 2.0, "analysis_type": "linear_static", "req_ids": ["SRB-PER-005"]},
+    {"id": "PER_MODAL", "name": "Seat-on-brackets modal", "min_first_mode_Hz": 20.0, "analysis_type": "modal", "req_ids": ["SRB-PER-006"]},
+    {"id": "PER_FATIGUE", "name": "Fatigue spectrum", "cycles": 100000, "vertical_N": [0.0, 500.0], "fore_aft_N": [-250.0, 250.0], "analysis_type": "fatigue_post", "req_ids": ["SRB-PER-002", "SRB-PER-003"]}
+  ],
+  "special_characteristics_seed": [
+    {"category": "Safety", "item": "Material grade and thickness", "req_ids": ["SRB-QUA-003", "SRB-MAT-001", "SRB-MAT-002", "SRB-MAT-008"]},
+    {"category": "Safety", "item": "Weld-nut weld strength (push-out / torque-out)", "req_ids": ["SRB-QUA-003", "SRB-INT-004", "SRB-INT-005", "SRB-MFG-006"]},
+    {"category": "Safety", "item": "Anchorage-hole positions", "req_ids": ["SRB-QUA-003", "SRB-INT-010"]},
+    {"category": "Safety", "item": "Thread condition after e-coat", "req_ids": ["SRB-QUA-003", "SRB-ENV-005"]},
+    {"category": "Fit & Function", "item": "Foot height and track-face angle (H-point)", "req_ids": ["SRB-QUA-003", "SRB-PKG-002", "SRB-PKG-003"]},
+    {"category": "Fit & Function", "item": "Track-face coplanarity across 4 feet", "req_ids": ["SRB-QUA-003", "SRB-INT-011"]}
+  ]
+}
+
