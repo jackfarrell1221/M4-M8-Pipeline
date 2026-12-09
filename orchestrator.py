@@ -7,6 +7,7 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 
+from modules.m4_concepts.cadquery_reference import CAE_TAGS, reference_parameters
 from modules.m4_concepts.templates import default_rear_inboard_concepts, generate_concept
 from modules.m4_concepts.topo_opt import run_topology_load_path
 from modules.m5_screening.screener import screen_concepts
@@ -28,6 +29,7 @@ def run_m4_to_m8_pipeline(
     approver: str = "Lead Engineer (Demo Auto-Gate)",
     *,
     concept_parameters: list[ConceptParameters] | None = None,
+    cadquery_source: Path | None = None,
     review_stage: Callable[[str], dict | None] | None = None,
 ) -> None:
     now = lambda: datetime.now(timezone.utc)
@@ -46,16 +48,22 @@ def run_m4_to_m8_pipeline(
         return review or {}
 
     # --- M4: Requirements -> Parametric CAD Concepts + Topology Opt + DFM ---
-    print("=== [M4] Running topology load-path opt & generating 5 parametric concepts + DFM ===")
+    if concept_parameters is not None:
+        candidates = concept_parameters
+    elif cadquery_source is not None:
+        run_dir.mkdir(parents=True, exist_ok=True)
+        candidates = [reference_parameters(cadquery_source, run_dir)]
+    else:
+        candidates = default_rear_inboard_concepts()
+    print(f"=== [M4] Running topology load-path opt & generating {len(candidates)} parametric concepts + DFM ===")
     m4_dir = run_dir / "m4_concepts"
     load_path_png = run_topology_load_path(m4_dir / "load_path.png")
     print(f"  Topology load-path image saved -> {load_path_png}")
     concepts_with_dfm = []
     m4_summary = []
-    candidates = default_rear_inboard_concepts() if concept_parameters is None else concept_parameters
     for params in candidates:
         artifact, dfm = generate_concept(
-            params, out_dir=m4_dir, load_path_image_path=str(load_path_png)
+            params, out_dir=m4_dir, load_path_image_path=str(load_path_png), cadquery_source=cadquery_source,
         )
         concepts_with_dfm.append((artifact, dfm))
         m4_summary.append({"artifact": artifact.model_dump(), "dfm": dfm.model_dump()})
@@ -72,7 +80,7 @@ def run_m4_to_m8_pipeline(
         AiLogEntry(
             module_id="M4",
             step_name="parametric_concept_generation_and_dfm",
-            sources_used=["inputs/srb_req_001.json", "modules/m4_concepts/templates.py"],
+            sources_used=["inputs/srb_req_001.json", str(cadquery_source or "modules/m4_concepts/templates.py")],
             inputs_summary=f"{len(candidates)} rear-inboard concepts",
             output_path=str(m4_dir),
             deterministic_checks_passed=any(d.passed for _, d in concepts_with_dfm),
@@ -168,6 +176,7 @@ def run_m4_to_m8_pipeline(
         tagged_regions=selected_artifact.tagged_regions,
         out_dir=m8_dir,
         coarse=False,
+        required_face_sets=CAE_TAGS if selected_artifact.screening_family else None,
     )
     print(
         f"  Mesh: {mesh_rep.node_count} nodes, {mesh_rep.element_count} C3D10 elems | "

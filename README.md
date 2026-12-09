@@ -44,6 +44,60 @@ Alternatively use the default local Ollama connection and set `VAIPER_LLM_MODEL`
 
 The left panel controls bracket dimensions, the right panel shows CAD evidence, and the toolbar opens design, physics, and assistant overlays. **Register** saves a comparison outline on the canvas for the current concept.
 
+#### Where the LLM is used
+
+The Windows demo launcher serves **Qwen2.5-3B-Instruct Q4_K_M** via llama.cpp as **vaiper-local**. The chat sends the relevant run evidence and recent messages to that model. It expects a JSON reply with text and optional dimension updates. Python validates those updates, regenerates the preview, and starts M4–M8 when you select **solve**.
+
+| Stage | What executes | LLM involvement |
+| --- | --- | --- |
+| M4 | Numerical topology study, parametric CAD kernel, and DFM rules | Workbench chat can propose dimensions. M4 builds and checks the geometry in Python. |
+| M5 | Cost and structural estimates, penalties, and weighted ranking | Optional Ollama summary of the completed ranking. |
+| M6 | Python DFMEA recipes | None. |
+| M7 | Python load-case, physical-test, and traceability recipes | None. |
+| M8 | Gmsh meshing, SOP checks, and Python CalculiX deck generation | Optional Ollama explanation if mesh checks flag deviations. |
+
+The two optional stage explanations use the [separate Ollama client](modules/llm_client.py), which defaults to `llama3.1:8b` via `OLLAMA_MODEL`. If it is unavailable, the pipeline uses rule-based text. The [workbench chat contract](workbench/assistant.py) uses the provider configured by `VAIPER_LLM_PROVIDER` and follows its own fallback path.
+
+### Use a CadQuery rear bracket
+
+Install CadQuery in its own Python environment from the repository root. VAIPER exchanges STEP and JSON with that environment so its existing CAD viewer can keep its own OpenCascade version.
+
+```powershell
+uv venv --python 3.12 .venv-cadquery
+uv pip install --python .venv-cadquery/Scripts/python.exe "cadquery==2.8.0"
+```
+
+Save your CadQuery code as `inputs/cadquery_bracket.py`. Keep the adapter and builder in that file so each run can preserve the source it used. Reload the workbench, open **design**, select **CadQuery rear bracket**, and click **solve**. This runs the reference as one candidate through M4–M8. Change a dimension to preview the regenerated shape. Clicking **solve** with a draft builds a linked revision from the source saved in that run.
+
+The script exposes three names.
+
+| Name | Contract |
+| --- | --- |
+| `DEFAULT_PARAMETERS` | A dict with `thickness_mm`, `height_mm`, `base_length_mm`, `base_width_mm`, `top_flange_length_mm`, `side_flange_height_mm`, and `inside_bend_radius_mm`. Set an unused side flange height to zero. Optional hole diameters and foot position follow [ConceptParameters](schemas/pipeline.py). |
+| `SCREENING_FAMILY` | Select `flanged_L`, `u_channel`, `hat_with_rib`, or `gusseted_L` for the closest existing M5 cost and structural proxy. The workbench displays the proxy used. |
+| `build_bracket(params)` | Build with the incoming dimensions in millimetres. Return `(shape, tagged_regions, dfm_metrics)`, where `shape` is a CadQuery Workplane or Shape containing one valid solid. |
+
+Orient the part in the vehicle coordinate system with the floor in XY, vertical along +Z, and the floor seating surface at Z=0. Select the actual floor support, floor bolt wall, upper track datum, and track bolt wall from the rebuilt CAD. Each must have a face tag so Gmsh can map it onto the corresponding node set. This shows how to wrap your own builder and face selections.
+
+```python
+from scripts.export_cadquery_bracket import face_region
+
+
+def build_bracket(params):
+    shape = make_part(params)  # Your parametric CadQuery builder
+    # Resolve these from the rebuilt shape. Set any bolt centre from its axis.
+    floor_pad, floor_wall, track_datum, track_wall = select_interfaces(shape, params)
+    regions = [
+        face_region("floor_pad_bottom", floor_pad),
+        face_region("floor_mount_hole", floor_wall, centroid_mm=floor_bolt_center(params)),
+        face_region("track_face_datum_A", track_datum),
+        face_region("track_mount_hole", track_wall, centroid_mm=track_bolt_center(params)),
+    ]
+    return shape, regions, measure_dfm(shape, params)
+```
+
+Pass lists of CadQuery faces to `face_region`. `measure_dfm` returns the measured `hole_to_edge_mm`, `hole_to_bend_mm`, `min_flange_flat_mm`, and `tool_clearance_radial_mm`. M4 computes mass and envelope from the exported solid. Check the highlighted fixtures at M4. M8 stops if any required faces map to empty node sets or the two bolt sets overlap.
+
 ## How the stages fit together
 
 ```mermaid
@@ -72,13 +126,16 @@ flowchart TD
 ```mermaid
 flowchart TD
     S["Rear-inboard dimensions and LC4 sizing load"] --> G["Discretize the X–Z design area"]
-    S --> T["Instantiate five parameter sets across four templates"]
+    S --> B{"Model source"}
+    B -->|"Built-in"| T["Instantiate five parameter sets across four templates"]
     G --> E["Solve plane-stress displacements"]
     E --> D["Filter sensitivities and update material densities"]
     D --> Q{"SIMP iteration budget reached?"}
     Q -->|"No"| E
     Q -->|"Yes"| P["Write the load-path PNG"]
     T --> C["Build and fillet sheet-metal sections with holes and slots"]
+    B -->|"CadQuery"| CQ["Run the reference builder"]
+    CQ --> M
     C --> M["Measure mass and envelope and attach interface tags"]
     M --> F{"Configured DFM checks pass?"}
     F -->|"Yes"| O["Export STEP and add the DFM result to the M5 input"]

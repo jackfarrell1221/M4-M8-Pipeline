@@ -20,6 +20,7 @@ const TEMPLATE_FIELDS = {
 };
 const TITLE = {
   hat_with_rib: "Ribbed hat", flanged_L: "Flanged L", u_channel: "U-channel", gusseted_L: "Gusseted L",
+  cadquery_reference: "CadQuery rear bracket",
 };
 const FLOW = {
   M4: ["Bracket specification and load cases", "STEP concepts and DFM findings  M5"],
@@ -90,6 +91,7 @@ function pressed(key, value) {
 function controls() {
   const options = state.runs.map(run => {
     const label = run.id === "full_m4_m8_demo" ? "Baseline demo" :
+      (run.model_source === "cadquery" ? "CadQuery " : "") +
       (run.parent ? "Revision" : run.gated ? "Gated run" : "Demo run") + " · " + day(run.created_at);
     return '<option value="' + escapeHtml(run.id) + '">' + escapeHtml(label) + "</option>";
   }).join("");
@@ -97,7 +99,8 @@ function controls() {
   $("run-select").value = state.run;
   $("run-select").disabled = !state.runs.length;
   $("run-new").disabled = busy || locked() || pending || Boolean(previewError);
-  $("run-new").title = hasDraft() ? "Run M4–M8 on this draft" : "Run the M4–M8 baseline";
+  $("model-source").disabled = hasDraft();
+  $("run-new").title = hasDraft() ? "Run M4-M8 on this draft" : "Run M4-M8 with the selected model source";
   $("register").disabled = !currentConcept() || pending || Boolean(previewError);
 }
 function renderCanvas() {
@@ -259,6 +262,7 @@ function renderSolver() {
 function renderM5(data) {
   const scr = data.screening;
   if (!scr.scores) return "";
+  const proxy = data.concepts.find(item => item.artifact.screening_family)?.artifact.screening_family;
   const rows = scr.scores.map(score => {
     const cells = row([
       '<button data-concept="' + escapeHtml(score.concept_id) + '">' + escapeHtml(score.concept_id) + "</button>",
@@ -268,7 +272,9 @@ function renderM5(data) {
     ]);
     return score.concept_id === scr.selected_concept_id ? cells.replace("<tr>", '<tr class="recommended">') : cells;
   });
-  return card("Weighted decision matrix", '<p class="muted">Structural values are analytical estimates.</p>' +
+  return card("Weighted decision matrix", '<p class="muted">' +
+    (proxy ? "CadQuery cost and structural estimates use the " + escapeHtml(TITLE[proxy]) + " proxy." :
+      "Structural values are analytical estimates.") + '</p>' +
     table(["Concept", "DFM", "Score", "Mass (g)", "Cost (?)", "Stress (MPa)", "Kz (kN/mm)", "Mode (Hz)"], rows)) +
     card("Recommended concept · " + scr.recommended_concept_id, "<p>" + escapeHtml(scr.selection_rationale) + "</p>" +
       (scr.selected_concept_id !== scr.recommended_concept_id ? "<p>Engineer selected <strong>" +
@@ -440,7 +446,7 @@ async function solve() {
   busy=true;
   controls();
   try {
-    const body={gated:$("run-mode").value==="gated"};
+    const body={gated:$("run-mode").value==="gated",model_source:$("model-source").value};
     if (hasDraft()) Object.assign(body,{parent:state.run,concept:state.concept,parameters:state.draft});
     const job=await api("/api/runs",body);
     state.runs.unshift(job);
@@ -590,6 +596,11 @@ document.addEventListener("submit",async event=>{
     if (url===base()) {state.data.reviews=reviews;renderDrawer();message("Engineer review recorded.");}
   } catch (error) {message(error.message);}
 });
-api("/api/project").then(({assistant})=>{$("chat-provider").textContent=assistant.model;}).catch(error=>message(error.message));
+api("/api/project").then(({assistant,cadquery_ready})=>{
+  $("chat-provider").textContent=assistant.model;
+  const option=$("model-source").options[1];
+  option.disabled=!cadquery_ready;
+  option.textContent=cadquery_ready?"CadQuery rear bracket":"CadQuery setup pending";
+}).catch(error=>message(error.message));
 sync();
 setInterval(sync,1800);

@@ -5,6 +5,7 @@ import json
 import mimetypes
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -17,6 +18,7 @@ from pathlib import Path
 from threading import Lock
 from urllib.parse import unquote, urlsplit
 
+from modules.m4_concepts.cadquery_reference import REFERENCE_FILE, REFERENCE_SOURCE, cadquery_python
 from workbench.assistant import answer, bracket_context, dimensions_for, proposed_dimensions, provider_info
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -164,6 +166,7 @@ def pipeline_worker(run_id: str) -> int:
 
     path = run_path(run_id)
     body = read_json(path / "workbench_request.json")
+    cadquery_source = path / REFERENCE_FILE if body.get("model_source") == "cadquery" else None
     params = None
     if "parent" in body:
         parent = run_path(body["parent"])
@@ -187,6 +190,7 @@ def pipeline_worker(run_id: str) -> int:
     run_m4_to_m8_pipeline(
         run_dir=path.relative_to(ROOT),
         concept_parameters=params,
+        cadquery_source=cadquery_source,
         review_stage=(lambda stage: wait_for_review(path, stage)) if body.get("gated") else None,
     )
     return 0
@@ -210,8 +214,11 @@ class WorkbenchServer(ThreadingHTTPServer):
         params, changes = proposed_dimensions(item["artifact"]["parameters"], body.get("parameters", {}))
         with self.geometry_lock:
             if changes:
+                cadquery_source = path / REFERENCE_FILE if params.template_name == "cadquery_reference" else None
                 try:
-                    artifact, dfm = generate_concept(params, out_dir=RUNS / "previews")
+                    artifact, dfm = generate_concept(params, out_dir=RUNS / "previews", cadquery_source=cadquery_source)
+                except ValueError as exc:
+                    raise ValueError(str(exc) if cadquery_source else "CAD could not rebuild with these dimensions.") from exc
                 except Exception as exc:
                     raise ValueError("CAD could not rebuild with these dimensions.") from exc
                 file = Path(artifact.step_path)
@@ -265,12 +272,14 @@ class WorkbenchServer(ThreadingHTTPServer):
         if self.active_run():
             raise ValueError("A pipeline run is already in progress.")
         request = {"created_at": now(), "gated": body.get("gated") is True}
+        cadquery_source = None
         if "parent" in body:
             parent = run_path(str(body["parent"]))
             concepts = read_json(parent / "m4_concepts" / "m4_summary.json", [])
             concept = body.get("concept")
-            if not any(item["artifact"]["parameters"]["concept_id"] == concept for item in concepts):
-                raise ValueError("Select a concept in the source run.")
+            current = concept_from(concepts, concept)["artifact"]["parameters"]
+            if current["template_name"] == "cadquery_reference":
+                cadquery_source = parent / REFERENCE_FILE
             instruction = str(body.get("instruction", "")).strip()
             parameters = body.get("parameters", {})
             if not isinstance(parameters, dict) or parameters.keys() - EDITABLE:
@@ -278,15 +287,21 @@ class WorkbenchServer(ThreadingHTTPServer):
             if len(instruction) > 400 or bool(instruction) == bool(parameters):
                 raise ValueError("Provide either one instruction or one set of dimensions.")
             if parameters:
-                current = next(item["artifact"]["parameters"] for item in concepts
-                               if item["artifact"]["parameters"]["concept_id"] == concept)
                 _, parameters = proposed_dimensions(current, parameters)
                 if not parameters:
                     raise ValueError("Change a dimension before rebuilding.")
             request.update(parent=parent.name, concept=concept, instruction=instruction, parameters=parameters)
+        elif body.get("model_source") == "cadquery":
+            cadquery_source = REFERENCE_SOURCE
+        if cadquery_source:
+            if not cadquery_source.is_file() or not cadquery_python().is_file():
+                raise ValueError("The CadQuery model or Python environment is missing. See the README.")
+            request["model_source"] = "cadquery"
         run_id = "run-" + datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:6]
         path = RUNS / run_id
         path.mkdir(parents=True)
+        if cadquery_source:
+            shutil.copyfile(cadquery_source, path / REFERENCE_FILE)
         write_json(path / "workbench_request.json", request)
         env = {**os.environ, "PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8"}
         try:
@@ -429,6 +444,7 @@ class Handler(BaseHTTPRequestHandler):
                     "spec": read_json(ROOT / "inputs" / "srb_req_001.json"),
                     "ccx_available": bool(find_ccx_binary()),
                     "assistant": provider_info(),
+                    "cadquery_ready": REFERENCE_SOURCE.is_file() and cadquery_python().is_file(),
                 })
             elif len(parts) >= 3 and parts[:2] == ["api", "runs"]:
                 path = run_path(parts[2])

@@ -134,6 +134,7 @@ def bracket_context(run: dict, concept: dict | None, draft: dict, spec: dict) ->
         params = artifact["parameters"]
         context["active_concept"] = {
             "id": cid, "template": params["template_name"],
+            "screening_family": artifact.get("screening_family"),
             "saved_dimensions_mm": {k: params[k] for k in sorted(dimensions_for(params["template_name"]))},
             "draft_dimensions_mm": draft,
             "saved_mass_g": artifact["mass_g"], "saved_envelope_mm": artifact["bbox_mm"],

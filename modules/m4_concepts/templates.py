@@ -22,6 +22,7 @@ from build123d import (
     export_step,
     extrude,
     fillet,
+    import_step,
     make_face,
     offset,
 )
@@ -516,21 +517,35 @@ def generate_concept(
     out_dir: Path,
     spec_path: Path = Path("inputs/srb_req_001.json"),
     load_path_image_path: str | None = None,
+    cadquery_source: Path | None = None,
 ) -> tuple[ConceptArtifact, DfmCheckResult]:
     """Build parametric CAD, export STEP + metadata JSON, and run deterministic DFM check."""
     out_dir.mkdir(parents=True, exist_ok=True)
-    if params.template_name == "hat_with_rib":
-        bp, dfm_metrics, regions = _build_hat_with_rib(params)
-    elif params.template_name == "flanged_L":
-        bp, dfm_metrics, regions = _build_flanged_l(params, add_gussets=False)
-    elif params.template_name == "gusseted_L":
-        bp, dfm_metrics, regions = _build_flanged_l(params, add_gussets=True)
-    elif params.template_name == "u_channel":
-        bp, dfm_metrics, regions = _build_u_channel(params)
-    else:
-        raise ValueError(f"Unsupported template: {params.template_name}")
+    step_path = out_dir / f"{params.concept_id}.step"
+    screening_family = None
+    script_path = Path(__file__)
+    if params.template_name == "cadquery_reference":
+        from modules.m4_concepts.cadquery_reference import export_reference
 
-    solid = bp.part
+        if cadquery_source is None:
+            raise ValueError("The CadQuery reference model source is missing.")
+        script_path = cadquery_source
+        screening_family, regions, dfm_metrics = export_reference(cadquery_source, params, step_path)
+        solid = import_step(step_path)
+    else:
+        if params.template_name == "hat_with_rib":
+            bp, dfm_metrics, regions = _build_hat_with_rib(params)
+        elif params.template_name == "flanged_L":
+            bp, dfm_metrics, regions = _build_flanged_l(params, add_gussets=False)
+        elif params.template_name == "gusseted_L":
+            bp, dfm_metrics, regions = _build_flanged_l(params, add_gussets=True)
+        elif params.template_name == "u_channel":
+            bp, dfm_metrics, regions = _build_u_channel(params)
+        else:
+            raise ValueError(f"Unsupported template: {params.template_name}")
+        solid = bp.part
+        export_step(solid, str(step_path))
+
     bb = solid.bounding_box()
     bbox_mm = (
         round(bb.max.X - bb.min.X, 3),
@@ -539,18 +554,16 @@ def generate_concept(
     )
     mass_g = round(solid.volume * STEEL_DENSITY_G_MM3, 2)
 
-    step_path = out_dir / f"{params.concept_id}.step"
-    export_step(solid, str(step_path))
-
     meta_path = out_dir / f"{params.concept_id}_metadata.json"
     artifact = ConceptArtifact(
         parameters=params,
         step_path=str(step_path),
-        script_path=str(Path(__file__)),
+        script_path=str(script_path),
         mass_g=mass_g,
         bbox_mm=bbox_mm,
         tagged_regions=regions,
         load_path_image_path=load_path_image_path,
+        screening_family=screening_family,
     )
     meta_path.write_text(artifact.model_dump_json(indent=2), encoding="utf-8")
 
