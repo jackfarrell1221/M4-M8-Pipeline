@@ -24,6 +24,16 @@ TEMPLATE_DIMENSIONS = {
 
 SYSTEM = """You are the VAIPER seat-riser bracket workbench assistant. Use the provided run evidence. Give exact values and units. Distinguish measured CAD, analytical M5 screening, M8 mesh checks and M9 solver results. Never infer test results. Return one JSON object with a short string reply and updates as a key-to-number object. For a question or comparison return updates {}. For an explicit edit, use exact keys from draft_dimensions_mm and return every requested change, e.g. {"reply":"I can preview both changes.","updates":{"height_mm":58,"thickness_mm":2.7}}. The user starts a pipeline with Solve. Drafts are geometry previews and leave the saved run unchanged."""
 
+REPLY_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "reply": {"type": "string"},
+        "updates": {"type": "object", "additionalProperties": {"type": "number"}},
+    },
+    "required": ["reply", "updates"],
+    "additionalProperties": False,
+}
+
 EDIT_REQUEST = re.compile(
     r"^(?:(?:please|can you|could you|would you)\s+)*(?:set|raise|lower|increase|decrease|reduce|adjust|change|make)\b",
     re.IGNORECASE,
@@ -83,7 +93,10 @@ def call_model(messages: list[dict]) -> str:
         url = os.environ["VAIPER_LLM_BASE_URL"].rstrip("/") + "/chat/completions"
         if key := os.getenv("VAIPER_LLM_API_KEY"):
             headers["Authorization"] = "Bearer " + key
-        payload.update(temperature=0, max_tokens=350, response_format={"type": "json_object"})
+        payload.update(temperature=0, max_tokens=350, response_format={
+            "type": "json_schema",
+            "json_schema": {"name": "workbench_reply", "schema": REPLY_SCHEMA},
+        })
     else:
         url = os.getenv("VAIPER_OLLAMA_CHAT_URL", "http://127.0.0.1:11434/api/chat")
         payload.update(format="json", options={"temperature": 0, "num_predict": 350})
