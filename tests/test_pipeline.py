@@ -5,6 +5,7 @@ from __future__ import annotations
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from modules.m4_concepts.nl_editor import apply_nl_parameter_edit
 from modules.m4_concepts.templates import default_rear_inboard_concepts, generate_concept
@@ -14,6 +15,7 @@ from modules.m6_dfmea.dfmea_generator import calculate_action_priority, generate
 from modules.m7_dvp.dvp_generator import generate_dvp_from_spec
 from modules.m8_cae_prep.deck_builder import build_calculix_deck
 from schemas.pipeline import MeshQualityReport
+from workbench.assistant import answer
 
 
 class TestM4ToM8Pipeline(unittest.TestCase):
@@ -39,6 +41,15 @@ class TestM4ToM8Pipeline(unittest.TestCase):
         self.assertEqual(updated.height_mm, 64.0)
         with self.assertRaises(Exception):
             apply_nl_parameter_edit(base, "raise height to 250 mm")  # exceeds 100 mm Pydantic bound
+
+    def test_workbench_chat_applies_explicit_edits_and_keeps_questions_read_only(self) -> None:
+        context = {"active_concept": {"draft_dimensions_mm": {"height_mm": 55.0, "thickness_mm": 2.5}}}
+        # A model can emit a partial edit or propose an update while answering a question.
+        with patch("workbench.assistant.call_model", return_value='{"reply":"Draft ready","updates":{"thickness_mm":2.7}}'):
+            edit = answer([{"role": "user", "content": "Raise the riser height to 58 mm and the sheet thickness to 2.7 mm."}], context)
+            question = answer([{"role": "user", "content": "What is the current sheet thickness?"}], context)
+        self.assertEqual(edit["updates"], {"height_mm": 58.0, "thickness_mm": 2.7})
+        self.assertEqual(question["updates"], {})
 
     def test_topology_opt_png(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

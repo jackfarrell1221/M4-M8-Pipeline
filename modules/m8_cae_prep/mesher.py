@@ -24,6 +24,7 @@ def mesh_step_for_calculix(
     out_dir: Path,
     sop_path: Path = Path("inputs/cae_sop.yaml"),
     coarse: bool = False,
+    required_face_sets: set[str] | None = None,
 ) -> tuple[Path, Path, MeshQualityReport]:
     """Mesh a STEP solid into C3D10 elements and extract NSETs from TaggedRegions."""
     sop = yaml.safe_load(sop_path.read_text(encoding="utf-8"))
@@ -110,6 +111,7 @@ def mesh_step_for_calculix(
         # Extract NSETs for each TaggedRegion
         sets_lines: list[str] = [f"** Tagged NSETs for {concept_id}"]
         available_nsets: set[str] = set()
+        nodes_by_tag: dict[str, set[int]] = {}
         for reg in tagged_regions:
             ents = gmsh.model.getEntitiesInBoundingBox(
                 *reg.bbox_min_mm, *reg.bbox_max_mm, dim=2
@@ -119,11 +121,20 @@ def mesh_step_for_calculix(
                 surf_nodes, _, _ = gmsh.model.mesh.getNodes(2, surf_tag, includeBoundary=True)
                 nset_nodes.update(int(x) for x in surf_nodes)
             if nset_nodes:
+                nodes_by_tag[reg.tag] = nset_nodes
                 nset_name = f"NSET_{reg.tag.upper()}"
                 available_nsets.add(nset_name)
                 sets_lines.append(f"*NSET, NSET={nset_name}")
                 _write_id_list(sets_lines, sorted(nset_nodes))
 
+        if required_face_sets:
+            missing = sorted(required_face_sets - nodes_by_tag.keys())
+            if missing:
+                raise ValueError(f"CadQuery tags matched no mesh surface nodes: {', '.join(missing)}.")
+            floor_nodes = nodes_by_tag.get("floor_mount_hole", set())
+            track_nodes = nodes_by_tag.get("track_mount_hole", set())
+            if floor_nodes & track_nodes:
+                raise ValueError("The CadQuery floor and track bolt tags selected overlapping mesh nodes.")
         sets_inp_path.write_text("\n".join(sets_lines) + "\n", encoding="utf-8")
 
     finally:

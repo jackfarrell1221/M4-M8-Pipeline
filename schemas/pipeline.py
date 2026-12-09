@@ -9,10 +9,13 @@ from pydantic import BaseModel, Field
 
 # --- M4: Requirements to Concepts ---
 
+ScreeningFamily = Literal["flanged_L", "u_channel", "hat_with_rib", "gusseted_L"]
+
+
 class ConceptParameters(BaseModel):
     """Named parametric dimensions for a sheet-metal seat riser foot."""
     concept_id: str
-    template_name: Literal["flanged_L", "u_channel", "hat_with_rib", "gusseted_L"]
+    template_name: Literal["flanged_L", "u_channel", "hat_with_rib", "gusseted_L", "cadquery_reference"]
     foot_position: Literal["rear_inboard", "rear_outboard", "front_inboard", "front_outboard"] = "rear_inboard"
     thickness_mm: float = Field(ge=2.0, le=3.2)
     height_mm: float = Field(gt=0.0, le=100.0)
@@ -47,6 +50,7 @@ class ConceptArtifact(BaseModel):
     bbox_mm: tuple[float, float, float]
     tagged_regions: list[TaggedRegion]
     load_path_image_path: str | None = None
+    screening_family: ScreeningFamily | None = None
 
 
 # --- M5: Concept Screening & Selection ---

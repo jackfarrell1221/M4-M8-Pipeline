@@ -22,6 +22,33 @@ _PARAM_ALIASES: dict[str, tuple[str, ...]] = {
 }
 
 
+def explicit_parameter_changes(params: dict, instruction: str) -> dict | None:
+    """Resolve literal millimeter edits, including multiple dimensions in one instruction."""
+    text = re.sub(r"^(?:please\s+|(?:can|could|would) you\s+)+", "", instruction.strip().lower())
+    verbs = r"set|raise|change|increase|decrease|reduce|lower|make|adjust"
+    if not re.match(rf"(?:{verbs})\b", text):
+        return None
+    aliases = {alias: field for field, values in _PARAM_ALIASES.items() for alias in values}
+    names = "|".join(map(re.escape, sorted(aliases, key=len, reverse=True)))
+    pattern = rf"(?:(?P<verb>{verbs})\s+)?(?:the\s+)?(?P<name>{names})\s+(?P<mode>to|by)\s+(?P<value>[+-]?(?:\d+(?:\.\d+)?|\.\d+))\s*(?:mm|millimeters?)?"
+    changes = {}
+    verb = "set"
+    for clause in re.split(r"\s+(?:and|then)\s+|\s*[,;]\s*(?:and\s+)?", text.rstrip(".?!")):
+        match = re.fullmatch(pattern, clause.strip())
+        if not match:
+            return None
+        verb = match["verb"] or verb
+        field = aliases[match["name"]]
+        if field not in params:
+            return None
+        value = float(match["value"])
+        if match["mode"] == "by":
+            delta = -abs(value) if verb in {"decrease", "reduce", "lower"} else value
+            value = params[field] + delta
+        changes[field] = round(value, 3)
+    return changes
+
+
 def apply_nl_parameter_edit(
     params: ConceptParameters,
     instruction: str,
@@ -43,7 +70,12 @@ def apply_nl_parameter_edit(
             except Exception:
                 pass
 
-    # Deterministic fallback parser ("set/raise/change/increase/decrease <field> to/by <num> mm")
+    validated, note = parse_parameter_instruction(params, instruction)
+    return validated, note, False
+
+
+def parse_parameter_instruction(params: ConceptParameters, instruction: str) -> tuple[ConceptParameters, str]:
+    """Parse a single explicit dimension instruction without a model request."""
     text = instruction.lower()
     updates: dict[str, float] = {}
 
@@ -72,5 +104,5 @@ def apply_nl_parameter_edit(
     updated = params.model_copy(update=updates)
     # Re-validate bounds via Pydantic
     validated = ConceptParameters.model_validate(updated.model_dump())
-    return validated, f"Rule-parsed '{matched_field}' = {validated.model_dump()[matched_field]} mm", False
+    return validated, f"Rule-parsed '{matched_field}' = {validated.model_dump()[matched_field]} mm"
 

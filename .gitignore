@@ -1,5 +1,7 @@
 # Python / uv environments
 .venv/
+.venv-cadquery/
+inputs/cadquery_bracket.py
 __pycache__/
 *.py[cod]
 *$py.class

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>VAIPER Workbench</title>
+  <link rel="stylesheet" href="/static/workbench.css">
+</head>
+<body>
+  <main id="workbench" aria-label="VAIPER seat bracket workbench">
+    <section id="cad-stage" aria-label="Bracket CAD">
+      <div id="cad-canvas"></div>
+      <div class="view-empty" id="cad-message" role="status"></div>
+      <div id="topology-view" hidden></div>
+    </section>
+
+    <div class="wb-status" role="status"><b>VAIPER</b><span>SRB-REQ-001 / Rev B</span><span id="run-status">Connecting</span></div>
+    <div class="wb-tools" aria-label="Workbench tools">
+      <button id="fit">fit bracket</button>
+      <span class="wb-views" aria-label="Camera views">
+        <button data-view="front" aria-pressed="false">FRONT</button><button data-view="back" aria-pressed="false">BACK</button>
+        <button data-view="left" aria-pressed="false">LEFT</button><button data-view="right" aria-pressed="false">RIGHT</button>
+        <button data-view="top" aria-pressed="false">TOP</button><button data-view="bottom" aria-pressed="false">BOTTOM</button>
+        <button data-view="iso" aria-pressed="true">ISO</button>
+      </span>
+      <button id="register" title="Register the current shape for comparison">register</button>
+      <button class="wb-solve" id="run-new">solve</button>
+      <button id="design-toggle" aria-expanded="false" aria-controls="design-pane">design ›</button>
+      <button id="physics-toggle" aria-expanded="false" aria-controls="design-pane">physics ›</button>
+      <button id="chat-toggle" aria-expanded="false" aria-controls="chat">chat</button>
+    </div>
+    <aside class="wb-sliders" aria-label="Bracket dimensions">
+      <div class="wb-title">Core dimensions</div>
+      <div id="core-panel"></div>
+    </aside>
+    <aside class="wb-panel" aria-label="Bracket results">
+      <div class="wb-title">Rear inboard foot <span id="viewport-label"></span></div>
+      <div id="concept-metrics"></div>
+      <div id="inspector"></div>
+    </aside>
+    <div class="wb-log" id="solver-log" aria-label="Solver log"></div>
+    <div class="wb-phase" id="phase" hidden></div>
+    <div class="wb-notice" id="message" role="status" hidden></div>
+    <div class="wb-legend">
+      <span class="wb-chip good">CAD</span><span class="wb-chip">mm</span>
+      <button id="wireframe" aria-pressed="false">wireframe</button>
+      <button data-display="cad" aria-pressed="true">model</button><button data-display="topology" aria-pressed="false">load path</button>
+      <span id="feature-caption"></span>
+    </div>
+
+    <section class="wb-drawer" id="design-pane" aria-labelledby="stage-title" hidden>
+      <header class="wb-drawer-head">
+        <b id="stage-title">Design</b>
+        <span id="breadcrumb" class="wb-n"></span>
+        <button id="design-close" aria-label="Close design pane">×</button>
+      </header>
+      <div class="wb-drawer-tools">
+        <nav id="stage-nav" aria-label="Pipeline stages"></nav>
+        <button data-stage="audit">run log &amp; exports</button>
+        <label for="run-select" class="sr-only">Choose a run</label><select id="run-select"></select>
+        <label for="run-mode" class="sr-only">Run mode</label><select id="run-mode"><option value="demo">Demo run</option><option value="gated">Engineer gates</option></select>
+        <label for="model-source" class="sr-only">Bracket model source</label><select id="model-source"><option value="baseline">Built-in brackets</option><option value="cadquery" disabled>CadQuery model file missing</option></select>
+        <a href="/api/project" target="_blank" rel="noopener">requirements</a>
+      </div>
+      <div class="wb-drawer-body">
+        <p class="muted" id="stage-description"></p>
+        <section id="stage-content" aria-labelledby="stage-title"></section>
+        <div id="stage-review"></div>
+      </div>
+    </section>
+
+    <section class="wb-chat" id="chat" aria-label="VAIPER assistant" hidden>
+      <header class="wb-drawer-head"><b>Assistant</b><span id="chat-provider"></span><button id="chat-close" aria-label="Close chat">×</button></header>
+      <div class="wb-agent"><div class="wb-title">Solver log</div><div id="chat-trace"></div></div>
+      <div class="wb-chat-log" id="chat-log" role="log" aria-label="Conversation" aria-live="polite"></div>
+      <form class="wb-chat-row" id="chat-form">
+        <textarea class="wb-chat-input" id="chat-input" placeholder="ask about what is on screen" aria-label="Ask about the bracket" rows="1" required maxlength="1500"></textarea>
+        <button class="wb-chat-send" type="submit">send</button>
+      </form>
+    </section>
+  </main>
+  <script type="module" src="/static/workbench.js"></script>
+</body>
+</html>

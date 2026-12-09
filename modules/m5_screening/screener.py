@@ -10,6 +10,7 @@ import subprocess
 from pathlib import Path
 
 from modules.llm_client import query_ollama
+from modules.m4_concepts.cadquery_reference import CAE_TAGS
 from modules.m4_concepts.dfm_check import DfmCheckResult
 from modules.m8_cae_prep.deck_builder import build_calculix_deck
 from modules.m8_cae_prep.mesher import mesh_step_for_calculix
@@ -35,7 +36,7 @@ def estimate_piece_cost_inr(
     material_cost = gross_kg * hsla_inr_per_kg - scrap_credit
 
     # Progressive die complexity by template
-    tpl = artifact.parameters.template_name
+    tpl = artifact.screening_family or artifact.parameters.template_name
     die_capex_inr = {
         "hat_with_rib": 2200000.0,
         "u_channel": 2000000.0,
@@ -62,15 +63,16 @@ def estimate_piece_cost_inr(
 def _analytical_structural_proxy(artifact: ConceptArtifact) -> tuple[float, float, float, str]:
     """Conservative closed-form stiffness/stress/frequency estimate when ccx binary is unavailable."""
     p = artifact.parameters
+    family = artifact.screening_family or p.template_name
     t = p.thickness_mm
     h = p.height_mm
     w = p.base_width_mm
     e_mpa = 210000.0
 
     # Effective load-bearing web count & section modulus proxy
-    is_dual_web = p.template_name in ("hat_with_rib", "u_channel")
+    is_dual_web = family in ("hat_with_rib", "u_channel")
     n_webs = 2.0 if is_dual_web else 1.0
-    rib_factor = 1.25 if (p.template_name == "hat_with_rib" and p.rib_depth_mm > 0) else 1.0
+    rib_factor = 1.25 if (family == "hat_with_rib" and p.rib_depth_mm > 0) else 1.0
 
     # Bending/axial stiffness proxy (kN/mm) at track face
     if is_dual_web:
@@ -81,7 +83,7 @@ def _analytical_structural_proxy(artifact: ConceptArtifact) -> tuple[float, floa
         local_moment_nmm = 13000.0 * 6.0 / n_webs
         z_sec = (w * t ** 2) / 6.0
         max_vm_mpa = (13000.0 / max(area_eff, 1.0)) + (local_moment_nmm / max(z_sec, 1.0)) * 0.35
-    elif p.template_name == "gusseted_L":
+    elif family == "gusseted_L":
         # Two vertical +/-Y side gussets bridge the bend corner, carrying bending in-plane
         gh = max(15.0, p.side_flange_height_mm or h * 0.6)
         i_gusset = 2.0 * (t * gh ** 3) / 12.0
@@ -128,6 +130,7 @@ def screen_concepts(
                 tagged_regions=artifact.tagged_regions,
                 out_dir=cae_tmp,
                 coarse=True,
+                required_face_sets=CAE_TAGS if artifact.screening_family else None,
             )
             f_belt = 13000.0 / math.sqrt(2.0)
             dvp_lc4 = DvpLoadCase(
@@ -178,6 +181,8 @@ def screen_concepts(
             f"est_cost=INR {cost['total_inr']:.2f} (<=50), DFM={'PASS' if dfm.passed else 'FAIL'}, "
             f"Kz~{stiff_z} kN/mm, f1~{mode_hz} Hz, peak_VM~{vm_mpa} MPa [{solver_mode}]."
         )
+        if artifact.screening_family:
+            rationale += f" Cost and structural estimates use the {artifact.screening_family} proxy."
         scores.append(
             ConceptScore(
                 concept_id=cid,
@@ -202,7 +207,7 @@ def screen_concepts(
         timeout_s=5.0,
     )
     sel_rationale = llm_text if (used_llm and llm_text) else (
-        f"Recommended {rec_id} as highest weighted score passing all DFM, structural, mass (<=300 g), and cost (<=INR 50) gates."
+        f"Recommended {rec_id} as the highest weighted score after applying the screening penalties."
     )
     result = ScreeningResult(
         scores=ranked,
