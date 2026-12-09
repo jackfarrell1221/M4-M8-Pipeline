@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -13,7 +14,7 @@ from modules.m6_dfmea.dfmea_generator import generate_dfmea
 from modules.m7_dvp.dvp_generator import generate_dvp_from_spec
 from modules.m8_cae_prep.deck_builder import build_calculix_deck
 from modules.m8_cae_prep.mesher import mesh_step_for_calculix
-from schemas.pipeline import AiLogEntry, GateApproval
+from schemas.pipeline import AiLogEntry, ConceptParameters, GateApproval
 
 
 def _append_log(log_path: Path, entry: AiLogEntry) -> None:
@@ -25,12 +26,24 @@ def _append_log(log_path: Path, entry: AiLogEntry) -> None:
 def run_m4_to_m8_pipeline(
     run_dir: Path = Path("runs/full_m4_m8_demo"),
     approver: str = "Lead Engineer (Demo Auto-Gate)",
+    *,
+    concept_parameters: list[ConceptParameters] | None = None,
+    review_stage: Callable[[str], dict | None] | None = None,
 ) -> None:
     now = lambda: datetime.now(timezone.utc)
     log_path = run_dir / "ai_log.jsonl"
     if log_path.exists():
         log_path.unlink()
     gates: list[GateApproval] = []
+
+    def record_gate(module_id: str, notes: str, passed: bool = True) -> dict:
+        review = review_stage(module_id) if review_stage else None
+        gates.append(GateApproval(
+            module_id=module_id, approved=passed,
+            approver=review["engineer"] if review else approver,
+            timestamp=now(), notes=(review or {}).get("notes") or notes,
+        ))
+        return review or {}
 
     # --- M4: Requirements -> Parametric CAD Concepts + Topology Opt + DFM ---
     print("=== [M4] Running topology load-path opt & generating 5 parametric concepts + DFM ===")
@@ -39,7 +52,8 @@ def run_m4_to_m8_pipeline(
     print(f"  Topology load-path image saved -> {load_path_png}")
     concepts_with_dfm = []
     m4_summary = []
-    for params in default_rear_inboard_concepts():
+    candidates = default_rear_inboard_concepts() if concept_parameters is None else concept_parameters
+    for params in candidates:
         artifact, dfm = generate_concept(
             params, out_dir=m4_dir, load_path_image_path=str(load_path_png)
         )
@@ -59,13 +73,13 @@ def run_m4_to_m8_pipeline(
             module_id="M4",
             step_name="parametric_concept_generation_and_dfm",
             sources_used=["inputs/srb_req_001.json", "modules/m4_concepts/templates.py"],
-            inputs_summary="4 rear-inboard concepts across hat_with_rib, flanged_L, u_channel",
+            inputs_summary=f"{len(candidates)} rear-inboard concepts",
             output_path=str(m4_dir),
             deterministic_checks_passed=any(d.passed for _, d in concepts_with_dfm),
             timestamp=now(),
         ),
     )
-    gates.append(GateApproval(module_id="M4", approved=True, approver=approver, timestamp=now(), notes="4 candidate concepts generated"))
+    record_gate("M4", f"{len(candidates)} candidate concepts generated")
 
     # --- M5: Concept Screening & Selection ---
     print("\n=== [M5] Screening concepts (DFM + mass + should-cost + structural proxy) ===")
@@ -78,8 +92,6 @@ def run_m4_to_m8_pipeline(
             f"Kz~{sc.coarse_vertical_stiffness_kN_mm} kN/mm | f1~{sc.coarse_first_mode_Hz} Hz"
         )
     selected_id = screening.selected_concept_id
-    selected_artifact = next(a for a, _ in concepts_with_dfm if a.parameters.concept_id == selected_id)
-    print(f"  -> Selected concept: {selected_id}")
 
     _append_log(
         log_path,
@@ -93,7 +105,15 @@ def run_m4_to_m8_pipeline(
             timestamp=now(),
         ),
     )
-    gates.append(GateApproval(module_id="M5", approved=True, approver=approver, timestamp=now(), notes=f"Selected {selected_id}"))
+    review = record_gate("M5", f"Selected {selected_id}")
+    if review.get("selected_concept"):
+        selected_id = review["selected_concept"]
+        screening.selected_concept_id = selected_id
+        (m5_dir / "screening_result.json").write_text(screening.model_dump_json(indent=2), encoding="utf-8")
+        if not review.get("notes"):
+            gates[-1].notes = f"Selected {selected_id}"
+    selected_artifact = next(a for a, _ in concepts_with_dfm if a.parameters.concept_id == selected_id)
+    print(f"  -> Selected concept: {selected_id}")
 
     # --- M6: Design Risk Analysis (DFMEA) ---
     print(f"\n=== [M6] Drafting AIAG-VDA 7-step DFMEA for {selected_id} ===")
@@ -114,7 +134,7 @@ def run_m4_to_m8_pipeline(
             timestamp=now(),
         ),
     )
-    gates.append(GateApproval(module_id="M6", approved=True, approver=approver, timestamp=now(), notes="DFMEA drafted; S/O/D pending workshop"))
+    record_gate("M6", "DFMEA drafted; S/O/D pending workshop")
 
     # --- M7: Requirements to Test Cases (DVP & RTM v1) ---
     print("\n=== [M7] Generating DVP & RTM v1 ===")
@@ -137,7 +157,7 @@ def run_m4_to_m8_pipeline(
             timestamp=now(),
         ),
     )
-    gates.append(GateApproval(module_id="M7", approved=True, approver=approver, timestamp=now(), notes="DVP approved for M8 CAE prep"))
+    record_gate("M7", "DVP reviewed for M8 CAE preparation")
 
     # --- M8: CAD to CAE Model (Full DVP Solver Decks) ---
     print(f"\n=== [M8] Meshing {selected_id} & building all {len(dvp_pkg.cae_load_cases)} CalculiX decks ===")
@@ -182,7 +202,10 @@ def run_m4_to_m8_pipeline(
             timestamp=now(),
         ),
     )
-    gates.append(GateApproval(module_id="M8", approved=mesh_rep.sop_compliant, approver=approver, timestamp=now(), notes="SOP compliant solver decks ready for M9"))
+    record_gate(
+        "M8", "Mesh passed configured SOP checks" if mesh_rep.sop_compliant else "Mesh has SOP deviations",
+        passed=mesh_rep.sop_compliant,
+    )
 
     (run_dir / "gate_approvals.json").write_text(
         json.dumps([g.model_dump(mode="json") for g in gates], indent=2),
